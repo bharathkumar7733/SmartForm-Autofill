@@ -12,6 +12,7 @@ Students, job applicants, and professionals frequently fill out registration, in
 - **Supported platforms:**
   - **Google Forms** (`https://docs.google.com/forms/*`)
   - **Microsoft Forms** (`https://forms.office.com/*`, `https://forms.microsoft.com/*`, `https://forms.cloud.microsoft/*`)
+- **Demo video:** [Watch SmartForm Autofill Demo](https://drive.google.com/file/d/1zfTqvAuh017Be9IxcIQtDHbi9YDNm2Xi/view?usp=sharing)
 
 ---
 
@@ -74,9 +75,10 @@ SmartForm Autofill resolves these gaps with shared, phrase-weighted question mat
 
 ---
 
-## 6. Project Screenshots
+## 6. Demo Video & Project Screenshots
 
-Screenshots are not yet included. See [screenshots/README.md](screenshots/README.md) for recommended anonymized captures.
+- **Demo Video:** [Watch SmartForm Autofill Demo on Google Drive](https://drive.google.com/file/d/1zfTqvAuh017Be9IxcIQtDHbi9YDNm2Xi/view?usp=sharing)
+- **Screenshots:** Static screenshots are not yet included. See [screenshots/README.md](screenshots/README.md) for recommended anonymized captures.
 
 ---
 
