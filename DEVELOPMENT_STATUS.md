@@ -1,43 +1,32 @@
 # Development Status
 
 **Project:** SmartForm Autofill (Chrome Extension Manifest V3)  
-**Current Version:** `v1.1.1`  
-**Google Forms:** Working (implemented and verified with automated mocked DOM tests; live Chrome verification recommended after updates)  
-**Microsoft Forms:** Planned for `v1.2.0` (not started / not implemented in `v1.1.1`)  
+**Current Version:** `v1.2.0`  
+**Google Forms:** Implemented & automated-regression tested (preserves all `v1.1.1` features; live Chrome re-verification recommended after `v1.2.0` modular refactor)  
+**Microsoft Forms:** Implemented in `v1.2.0` & automated-tested in simulated DOM (live Chrome verification against real Microsoft Forms pending)  
 **Updated:** 2026-12-01
 
 ---
 
-## Implemented & Preserved Features (`v1.1.1`)
-- **Profile Management & Storage (`popup.html`, `popup.css`, `popup.js`):**
-  - All 9 fields: `fullName`, `rollNumber`, `college`, `branch`, `startYear`, `endYear`, `mobile`, `email`, `location`.
-  - Local persistence via `chrome.storage.local` under key `smartFormProfile`.
-  - Input validation (4-digit years, `startYear <= endYear`, mobile length/format, email format) and unsaved-edits auto-save on Autofill.
-- **Google Forms Detection & Safety (`manifest.json`, `popup.js`, `content.js`):**
-  - Manifest V3 with `storage` and `activeTab` permissions and `https://docs.google.com/forms/*` scope (rejecting `/edit` URLs).
-  - Manual-only trigger; never submits forms automatically.
-  - Duplicate `chrome.runtime.onMessage` listener guard.
-- **Google Forms Field & Widget Autofill (`content.js`):**
-  - Short-answer, paragraph, email, phone, and numeric fields (rejecting unsupported `date` inputs).
-  - Top Responder-Input email header cards outside `[role="listitem"]`.
-  - Verified email-recording confirmation checkbox (`"Record <email> as the email to be included with my response"`).
-  - Custom ARIA dropdowns (`[role="listbox"]` + async `.OA0qNb` portal polling, excluding `.ry3kXd` static clones, with `mousedown`/`mouseup`/`click` dispatch and post-click selection verification).
-  - Radio buttons and multi-select checkboxes.
-  - Branch alias matching (`IT` ↔ `Information Technology`, `CSE` ↔ `Computer Science and Engineering`, etc.).
-  - Existing-answer protection, ambiguity detection, contextual exclusions, and privacy-safe popup result summaries.
+## Architecture Status
+- **Shared Core (`content/shared/`):** `profile.js`, `matcher.js`, `dom-utils.js`, `results.js`
+- **Platform Handlers:** `content/google-forms.js`, `content/microsoft-forms.js`
+- **Popup (`popup.html`, `popup.css`, `popup.js`):** Single `smartFormProfile` storage (`chrome.storage.local`), live active-tab platform detection (`Google Forms`, `Microsoft Forms`, `Unsupported website`), unified non-PII summary badges.
 
-## Testing Summary
-- **Automated Node.js tests (`node tests/test_extension.js`):**
-  - Covers `manifest.json` validation, JS syntax checks (`vm.Script`), `popup.js` validation/storage/URL/UI flow, email & general question matching/exclusions, realistic `.ry3kXd` + `.OA0qNb` branch dropdown interaction, email-recording checkbox scenarios, and regression checks using synthetic test data and a simulated DOM harness.
-- **Real Chrome browser verification:**
-  - Not executed inside this CLI environment after `v1.1.1` repository preparation; manual Chrome verification against live `docs.google.com/forms` remains recommended.
+## Automated Test Results (`node tests/test_extension.js`)
+Executed in Node.js (`v24.20.0`) using a simulated DOM harness and synthetic sample data:
+1. **Manifest & Syntax:** Validated `manifest.json` (`1.2.0`), all `content_scripts` file paths, and `vm.Script` compilation for all JS files.
+2. **Popup & Platform Detection:** Verified Google Forms, Microsoft Forms (`forms.office.com`, `forms.microsoft.com`, `forms.cloud.microsoft`), designer/editor rejection, unsupported URL detection, profile validation, storage save/load, and unified UI badge rendering without PII leakage.
+3. **Question Matching:** Verified positive variations across all 9 fields, exclusion guards, ambiguity detection, and blank-field protection.
+4. **Microsoft Forms Simulated Suite:** Verified short text (React `_valueTracker` + events), long text, radio/choice (`input[type="radio"]` + `[role="radio"]`), multi-select checkboxes, async dropdowns with `IT` ↔ `Information Technology` aliases, already-filled skips, missing/ambiguous option cleanup, dynamic new question pickup, failed-verification reporting, and Submit-button untouched safety (`16` questions run: `6 filled`, `4 already filled`, `1 ambiguous`, `1 missing profile value`, `1 unmatched`, `3 failed` expected error-path cases).
+5. **Google Forms v1.1.1 Regression Suite:** Verified email-recording checkbox (`match`, `mismatch`, `repeat`), top Responder-Input email header, `.ry3kXd`/`.OA0qNb` branch and year dropdowns, text/radio/checkbox fields, date rejection, and PII-free summary (`10` questions run: `7 filled`, `1 already filled`, `1 unmatched`, `1 intentional mismatch`).
+6. **Listener Guards:** Verified single `onMessage` registration on both Google Forms and Microsoft Forms.
+
+## Live Browser Verification Status
+- **Real Chrome Browser Testing:** **Pending.** Live Microsoft Forms access and real Chrome UI interaction were not executed inside this CLI environment. If any Microsoft Forms tenant renders custom selectors differing from verified `data-automation-id` / ARIA attributes, inspect a live form in Chrome DevTools and update `content/microsoft-forms.js` accordingly.
 
 ## Known Limitations
-- Supports Google Forms only (`v1.1.1`); Microsoft Forms is deferred to `v1.2.0`.
-- Relies on Google Forms ARIA roles and current obfuscated DOM classes (`.M7eMe`, `.Qr7Oae`, `.OA0qNb`, `.ry3kXd`, `.MocG8c`, `.vRMGwf`, `.foqfDc`), which Google may change over time.
-- Complex grid, linear-scale, date/time picker, and file-upload questions are skipped.
+- Embedded Microsoft Forms inside third-party SharePoint/Teams `<iframe>` containers are not targeted unless opened directly on a supported Microsoft Forms domain.
+- Grid, linear-scale, ranking, date/time picker, and file-upload questions are skipped.
 - Single local profile only; no custom per-question mapping UI yet.
-
-## Next Steps
-1. Perform live Google Chrome verification (`chrome://extensions` → **Load unpacked**) on real Google Forms after `v1.1.1` updates and add anonymized screenshots to `screenshots/`.
-2. Begin `v1.2.0` design and implementation for Microsoft Forms support in a separate feature branch.
+- Extension icons (`assets/`) and live screenshots (`screenshots/`) are not yet added.
