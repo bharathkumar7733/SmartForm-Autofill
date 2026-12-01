@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartForm Autofill</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="logo">SF</div>
+      <div><h1>SmartForm Autofill</h1><p>Your profile stays in this browser</p></div>
+    </header>
+
+    <section class="profile">
+      <div class="section-heading">
+        <h2>Your profile</h2>
+        <span id="saveStatus" aria-live="polite">Not saved</span>
+      </div>
+      <form id="profileForm" novalidate>
+        <label>Full name<input name="fullName" autocomplete="name" placeholder="e.g. Aarav Sharma"></label>
+        <label>Roll number<input name="rollNumber" placeholder="Your university roll number"></label>
+        <label>College / institution<input name="college" placeholder="College name"></label>
+        <label>Branch / department<input name="branch" placeholder="e.g. Information Technology"></label>
+        <div class="two">
+          <label>Start year<input name="startYear" inputmode="numeric" placeholder="2023"></label>
+          <label>End year<input name="endYear" inputmode="numeric" placeholder="2027"></label>
+        </div>
+        <label>Mobile number<input name="mobile" type="tel" autocomplete="tel" placeholder="Mobile number"></label>
+        <label>Gmail / email<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com"></label>
+        <label>Location<input name="location" placeholder="e.g. Hyderabad, Telangana"></label>
+        <button class="secondary" type="submit">Save profile</button>
+      </form>
+    </section>
+
+    <section class="fill-section">
+      <button id="fillButton" class="primary" type="button">⚡ Autofill this Google Form</button>
+      <p id="message" role="status" aria-live="polite">Open a Google Form, then click Autofill.</p>
+      <div id="resultsBox" class="results-box" hidden>
+        <div id="resultsBadges" class="results-badges"></div>
+        <ul id="resultsList" class="results-list"></ul>
+      </div>
+    </section>
+    <footer>v1.1.1 · Local storage only · Manual review before submit</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "SmartForm Autofill",
+  "version": "1.1.1",
+  "description": "Fill your Google Forms using a locally saved personal and academic profile.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://docs.google.com/forms/*"],
+  "action": {
+    "default_title": "SmartForm Autofill",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://docs.google.com/forms/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
