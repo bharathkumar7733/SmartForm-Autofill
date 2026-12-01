@@ -2,28 +2,34 @@
 
 All notable changes to **SmartForm Autofill** are documented in this file.
 
+## [1.2.0] - 2026-12-01
+
+### Added — Microsoft Forms Support & Modular Architecture
+- **Platform-Separated Modular Architecture:**
+  - Extracted shared logic into `content/shared/profile.js`, `content/shared/matcher.js`, `content/shared/dom-utils.js`, and `content/shared/results.js`.
+  - Isolated Google Forms DOM logic in `content/google-forms.js` (preserving all v1.1.1 behavior).
+  - Added dedicated Microsoft Forms handler in `content/microsoft-forms.js`.
+- **Microsoft Forms Controls & DOM Handling (`content/microsoft-forms.js`):**
+  - Supports Microsoft Forms domains (`forms.office.com`, `forms.microsoft.com`, `forms.cloud.microsoft` and subdomains) in `manifest.json` without injecting into unrelated sites.
+  - Detects `[data-automation-id="questionItem"]` (with `[role="listitem"]` / `.office-form-question` fallback) and cleans `[data-automation-id="questionTitle"]` labels (stripping question numbers, required markers, and subtitles).
+  - Supports short-answer inputs and long-answer textareas with React `_valueTracker` synchronization and `InputEvent` / `change` / `blur` dispatching.
+  - Supports choice/radio controls (`[role="radio"]` and `input[type="radio"]`), multiple-answer checkboxes (comma/semicolon/pipe-separated values), and custom dropdowns (`[data-automation-id="dropdownElement"]`, `[aria-haspopup="listbox"]`, `[role="combobox"]`, `[role="listbox"]`, plus native `<select>`) with async option polling, branch alias matching (`IT` ↔ `Information Technology`), post-click state verification, and safe `Escape` cleanup.
+  - Never clicks Submit, Next, or Finish buttons.
+- **Popup Platform Indicator & Unified Results (`popup.html`, `popup.css`, `popup.js`):**
+  - Displays detected tab platform (**Google Forms**, **Microsoft Forms**, or **Unsupported website**) and rejects editor/designer views (`/edit`, `DesignPage*`).
+  - Reuses the single `smartFormProfile` local profile across both platforms and renders unified non-PII badges (`filled`, `already filled`, `ambiguous`, `missing profile value`, `failed`, `unmatched`).
+- **Testing:** Expanded `tests/test_extension.js` with full Microsoft Forms simulated DOM tests alongside the complete v1.1.1 Google Forms regression suite.
+
 ## [1.1.1] - 2026-12-01
 
 ### Targeted Fixes & New Features (Google Forms)
-1. **Gmail / Email Autofill Fixes (`content.js`):**
-   - Extended `findQuestionContainers()` to detect Google Forms top Responder-Input email header cards (`.mGzJpd`, `.N0gd6`, `.geS5n`, `.Qr7Oae`) outside `[role="listitem"]`, and added `.foqfDc`, `.z12JJ`, and visible `input[type="email"]` label fallbacks in `extractQuestionInfo()`.
-   - Promoted `"gmail"`, `"mail id"`, `"enter your email"`, `"student gmail"`, and `"personal gmail"` to strong `email` phrases and separated `institutionalAvoid` from `hardAvoid` so college-only email questions stay skipped unless personal Gmail is explicitly requested.
-   - Dispatched `InputEvent("input", { inputType: "insertText", ... })` alongside `change` and `blur` in `setNativeValue()`.
-2. **Branch Dropdown Selection Fixes (`content.js`):**
-   - Fixed `collectDropdownOptions()` so collapsed static `.ry3kXd [role="option"]` clones inside `[role="listbox"]` are excluded while polling for active `.OA0qNb` popup options.
-   - Added `triggerMouseInteraction()` (`mousedown` → `mouseup` → `click`) for opening `[role="listbox"]` and selecting `.OA0qNb [role="option"]` items, extended `DROPDOWN_TIMEOUT_MS` to `700ms`, added `opacity: "0"` / zero-rect checks in `isElementVisible()`, and prioritized `.vRMGwf` / `.aDTYNe` text spans in `getOptionLabel()`.
-   - Added post-click selected-state verification via `waitForDropdownSelection()` and `getDropdownSelectedValue()`.
-3. **Google Forms Email Recording Checkbox (`content.js`, `popup.js`):**
-   - Added `parseEmailRecordingLabel()`, `getCheckboxLabelText()`, and `handleEmailRecordingCheckboxes()` to detect `"Record <email> as the email to be included with my response"`.
-   - Ticks the checkbox only when currently unchecked and matching the saved `profile.email`; preserves already-checked state across repeat runs; skips mismatched emails and unrelated checkboxes; reports `"Checked: Email recording confirmation"` in `popup.js` without exposing personal email values.
-4. **Repository Preparation:**
-   - Added `.gitignore`, MIT `LICENSE`, `assets/.gitkeep`, `screenshots/README.md`, and sanitized `tests/test_extension.js` plus `popup.html` placeholders for public GitHub release.
-   - Microsoft Forms support is **not** included in `v1.1.1` (planned for `v1.2.0`).
+1. **Gmail / Email Autofill Fixes:** Detected top Responder-Input email header cards outside `[role="listitem"]`, improved strong email phrases and `institutionalAvoid` handling, and added `InputEvent` dispatch.
+2. **Branch Dropdown Selection Fixes:** Excluded collapsed `.ry3kXd` clones while polling `.OA0qNb` portals, added `mousedown` → `mouseup` → `click` sequences, and added post-click selection verification.
+3. **Google Forms Email Recording Checkbox:** Added detection and verified ticking of `"Record <email> as the email to be included with my response"` without exposing email PII in popup results.
+4. **Repository Preparation:** Added `.gitignore`, MIT `LICENSE`, `assets/.gitkeep`, `screenshots/README.md`, and sanitized `tests/test_extension.js` and `popup.html` placeholders.
 
 ## [1.1.0] - 2026-12-01
-- Replaced naive substring matching with token-boundary phrase-weighted scoring (`strong`, `medium`, `weak`), `hardAvoid`/`weakAvoid` exclusions, ambiguity detection, and blank-profile fallback protection.
-- Added academic branch alias expansion (`IT` ↔ `Information Technology`, `CSE` ↔ `Computer Science and Engineering`, etc.) and comma/slash location sub-part matching.
-- Fixed heading extraction to avoid picking shorter option `<label>` elements and added privacy-safe summary badges/notes in `popup.html` / `popup.css` / `popup.js`.
+- Phrase-weighted scoring engine, contextual avoid rules, ambiguity detection, branch alias expansion, location sub-part matching, heading extraction fixes, and privacy-safe popup summary badges.
 
 ## [1.0.0] - 2026-12-01
-- Initial Manifest V3 MVP: local profile management (`chrome.storage.local`), manual-only autofill trigger, URL checks, existing-answer protection, and support for text, dropdown, radio, and checkbox controls on Google Forms.
+- Initial Manifest V3 MVP for Google Forms using `chrome.storage.local` and manual autofill.

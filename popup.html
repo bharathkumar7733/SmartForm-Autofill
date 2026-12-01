@@ -35,15 +35,20 @@
     </section>
 
     <section class="fill-section">
-      <button id="fillButton" class="primary" type="button">⚡ Autofill this Google Form</button>
-      <p id="message" role="status" aria-live="polite">Open a Google Form, then click Autofill.</p>
+      <div class="platform-row">
+        <span class="platform-caption">Detected site</span>
+        <span id="platformBadge" class="platform-badge platform-unsupported">Checking tab…</span>
+      </div>
+      <button id="fillButton" class="primary" type="button">⚡ Autofill this Form</button>
+      <p id="message" role="status" aria-live="polite">Open a Google Form or Microsoft Form, then click Autofill.</p>
       <div id="resultsBox" class="results-box" hidden>
         <div id="resultsBadges" class="results-badges"></div>
         <ul id="resultsList" class="results-list"></ul>
       </div>
     </section>
-    <footer>v1.1.1 · Local storage only · Manual review before submit</footer>
+    <footer>v1.2.0 · Google &amp; Microsoft Forms · Local storage only</footer>
   </main>
+  <script src="content/shared/profile.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

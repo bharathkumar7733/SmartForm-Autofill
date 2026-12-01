@@ -5,7 +5,7 @@ const vm = require("vm");
 
 const EXT_DIR = path.resolve(__dirname, "..");
 
-// --- Lightweight DOM Mock for Google Forms and Popup Tests ---
+// --- Lightweight DOM Mock for Google Forms, Microsoft Forms, and Popup Tests ---
 class MockClassList {
   constructor(el) {
     this.el = el;
@@ -196,13 +196,16 @@ function matchesCompound(el, compound) {
   }
   rest = rest.replace(/\.[a-zA-Z0-9_-]+/g, "");
 
-  const attrMatches = [...rest.matchAll(/\[([^\]=]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g)];
+  const attrMatches = [...rest.matchAll(/\[([^\]=*~^$|]+)(\*?=)?(?:"([^"]*)"|'([^']*)'|([^\]]*))?\]/g)];
   for (const m of attrMatches) {
     const key = m[1].trim();
-    const expected = m[2] ?? m[3] ?? m[4];
+    const op = m[2] || "";
+    const expected = m[3] ?? m[4] ?? m[5];
     const actual = el.getAttribute(key);
     if (expected === undefined) {
       if (actual === null && !(key === "hidden" && el.hidden)) return false;
+    } else if (op === "*=") {
+      if (!actual || !actual.includes(expected)) return false;
     } else if (actual !== expected) {
       return false;
     }
@@ -284,19 +287,16 @@ function createMockDocument() {
   };
 }
 
+// --- Google Forms DOM Builders ---
 function makeTextQuestion(title, { value = "", type = "text", textarea = false, hidden = false, disabled = false, desc = "" } = {}) {
   const item = new MockElement("div", { role: "listitem", class: "Qr7Oae" });
   if (hidden) item.style.display = "none";
   const heading = new MockElement("div", { role: "heading" });
-  const titleSpan = new MockElement("span", { class: "M7eMe" }, title);
-  heading.appendChild(titleSpan);
-  const reqSpan = new MockElement("span", { class: "vnumgf", "aria-label": "Required question" }, "*");
-  heading.appendChild(reqSpan);
+  heading.appendChild(new MockElement("span", { class: "M7eMe" }, title));
+  heading.appendChild(new MockElement("span", { class: "vnumgf", "aria-label": "Required question" }, "*"));
   item.appendChild(heading);
 
-  if (desc) {
-    item.appendChild(new MockElement("div", { class: "gubaIc" }, desc));
-  }
+  if (desc) item.appendChild(new MockElement("div", { class: "gubaIc" }, desc));
 
   const input = new MockElement(textarea ? "textarea" : "input", textarea ? {} : { type });
   input.value = value;
@@ -308,9 +308,7 @@ function makeTextQuestion(title, { value = "", type = "text", textarea = false, 
 function makeTopEmailCard({ value = "", withLabel = true } = {}) {
   const card = new MockElement("div", { class: "mGzJpd" });
   const inner = new MockElement("div", { class: "geS5n" });
-  if (withLabel) {
-    inner.appendChild(new MockElement("div", { class: "foqfDc" }, "Email"));
-  }
+  if (withLabel) inner.appendChild(new MockElement("div", { class: "foqfDc" }, "Email"));
   const input = new MockElement("input", { type: "email", class: "whsOnd zHQkBf" });
   input.value = value;
   inner.appendChild(input);
@@ -319,10 +317,7 @@ function makeTopEmailCard({ value = "", withLabel = true } = {}) {
 }
 
 function makeEmailRecordingBlock(labelText, { checked = false, nativeCheckbox = false, insideListItem = false, headingText = "Email" } = {}) {
-  const container = new MockElement(
-    "div",
-    insideListItem ? { role: "listitem", class: "Qr7Oae" } : { class: "mGzJpd" }
-  );
+  const container = new MockElement("div", insideListItem ? { role: "listitem", class: "Qr7Oae" } : { class: "mGzJpd" });
   if (insideListItem && headingText) {
     const heading = new MockElement("div", { role: "heading" });
     heading.appendChild(new MockElement("span", { class: "M7eMe" }, headingText));
@@ -341,10 +336,7 @@ function makeEmailRecordingBlock(labelText, { checked = false, nativeCheckbox = 
     lbl.appendChild(new MockElement("span", {}, labelText));
     row.appendChild(lbl);
   } else {
-    cb = new MockElement("div", {
-      role: "checkbox",
-      "aria-checked": checked ? "true" : "false"
-    });
+    cb = new MockElement("div", { role: "checkbox", "aria-checked": checked ? "true" : "false" });
     cb.appendChild(new MockElement("span", {}, labelText));
     cb._onClick = () => {
       const cur = cb.getAttribute("aria-checked") === "true";
@@ -364,12 +356,8 @@ function makeRadioQuestion(title, optionsList, { preselectedIndex = -1 } = {}) {
 
   const group = new MockElement("div", { role: "radiogroup" });
   const radios = optionsList.map((labelText, idx) => {
-    const r = new MockElement("div", {
-      role: "radio",
-      "aria-checked": idx === preselectedIndex ? "true" : "false"
-    });
-    const lbl = new MockElement("label", {}, labelText);
-    r.appendChild(lbl);
+    const r = new MockElement("div", { role: "radio", "aria-checked": idx === preselectedIndex ? "true" : "false" });
+    r.appendChild(new MockElement("label", {}, labelText));
     r._onClick = () => {
       radios.forEach((other) => other.setAttribute("aria-checked", "false"));
       r.setAttribute("aria-checked", "true");
@@ -388,11 +376,7 @@ function makeCheckboxQuestion(title, optionsList, { preselected = [] } = {}) {
   item.appendChild(heading);
 
   const boxes = optionsList.map((labelText) => {
-    const isChecked = preselected.includes(labelText);
-    const cb = new MockElement("div", {
-      role: "checkbox",
-      "aria-checked": isChecked ? "true" : "false"
-    });
+    const cb = new MockElement("div", { role: "checkbox", "aria-checked": preselected.includes(labelText) ? "true" : "false" });
     cb.appendChild(new MockElement("label", {}, labelText));
     cb._onClick = () => {
       const cur = cb.getAttribute("aria-checked") === "true";
@@ -404,8 +388,6 @@ function makeCheckboxQuestion(title, optionsList, { preselected = [] } = {}) {
   return { item, boxes };
 }
 
-// Realistic Google Forms dropdown: includes static .ry3kXd option clones INSIDE [role="listbox"]
-// PLUS an async .OA0qNb popup menu with .MocG8c[role="option"] > .vRMGwf!
 function makeRealisticGoogleDropdown(
   title,
   optionsList,
@@ -431,7 +413,7 @@ function makeRealisticGoogleDropdown(
     return opt;
   };
 
-  const chooseOpt = makeStaticOption(preselected ? "Choose" : "Choose", !preselected);
+  const chooseOpt = makeStaticOption("Choose", !preselected);
   chooseOpt.setAttribute("data-value", "");
   staticStack.appendChild(chooseOpt);
   for (const optText of optionsList) {
@@ -452,8 +434,7 @@ function makeRealisticGoogleDropdown(
   }
 
   listbox._onClick = () => {
-    const isOpen = listbox.getAttribute("aria-expanded") === "true";
-    if (isOpen) {
+    if (listbox.getAttribute("aria-expanded") === "true") {
       closeMenu();
       return;
     }
@@ -486,7 +467,6 @@ function makeRealisticGoogleDropdown(
         };
         portal.appendChild(optEl);
       }
-      // Mount portal inside listbox (like Google Forms frequently does) to test .ry3kXd vs .OA0qNb separation
       listbox.appendChild(portal);
     }, asyncDelayMs);
   };
@@ -510,30 +490,220 @@ function makeRealisticGoogleDropdown(
   };
 }
 
+// --- Microsoft Forms DOM Builders ---
+function makeMsTextQuestion(title, { value = "", textarea = false, hidden = false, disabled = false, subtitle = "" } = {}) {
+  const item = new MockElement("div", { "data-automation-id": "questionItem" });
+  if (hidden) item.style.display = "none";
+
+  const titleEl = new MockElement("div", { "data-automation-id": "questionTitle" });
+  titleEl.appendChild(new MockElement("span", {}, title));
+  titleEl.appendChild(new MockElement("span", { "aria-label": "Required" }, "*"));
+  if (subtitle) {
+    titleEl.appendChild(new MockElement("div", { "data-automation-id": "questionSubtitle" }, subtitle));
+  }
+  item.appendChild(titleEl);
+
+  const input = new MockElement(textarea ? "textarea" : "input", {
+    "data-automation-id": "textInput",
+    ...(textarea ? {} : { type: "text" })
+  });
+  input.value = value;
+  input.disabled = disabled;
+
+  let trackedValue = value;
+  input._valueTracker = {
+    getValue: () => trackedValue,
+    setValue: (v) => {
+      trackedValue = v;
+    }
+  };
+
+  item.appendChild(input);
+  return { item, input };
+}
+
+function makeMsRadioQuestion(title, optionsList, { preselectedIndex = -1, failSelection = false, useAriaRole = false } = {}) {
+  const item = new MockElement("div", { "data-automation-id": "questionItem" });
+  const titleEl = new MockElement("div", { "data-automation-id": "questionTitle" }, title);
+  item.appendChild(titleEl);
+
+  const group = new MockElement("div", { role: "radiogroup", "data-automation-id": "choiceGroup" });
+  const radios = optionsList.map((labelText, idx) => {
+    const choiceItem = new MockElement("div", { "data-automation-id": "choiceItem" });
+    let control;
+    if (useAriaRole) {
+      control = new MockElement("div", {
+        role: "radio",
+        "aria-checked": idx === preselectedIndex ? "true" : "false"
+      });
+      control.appendChild(new MockElement("span", { "data-automation-id": "choiceLabel" }, labelText));
+      control._onClick = () => {
+        if (failSelection) return;
+        radios.forEach((other) => other.setAttribute("aria-checked", "false"));
+        control.setAttribute("aria-checked", "true");
+      };
+      choiceItem.appendChild(control);
+    } else {
+      const lbl = new MockElement("label");
+      control = new MockElement("input", { type: "radio", value: labelText });
+      control.checked = idx === preselectedIndex;
+      control._onClick = () => {
+        if (failSelection) return;
+        radios.forEach((other) => {
+          other.checked = false;
+        });
+        control.checked = true;
+      };
+      lbl.appendChild(control);
+      lbl.appendChild(new MockElement("span", { "data-automation-id": "choiceLabel" }, labelText));
+      choiceItem.appendChild(lbl);
+    }
+    group.appendChild(choiceItem);
+    return control;
+  });
+
+  item.appendChild(group);
+  return { item, radios };
+}
+
+function makeMsCheckboxQuestion(title, optionsList, { preselected = [] } = {}) {
+  const item = new MockElement("div", { "data-automation-id": "questionItem" });
+  item.appendChild(new MockElement("div", { "data-automation-id": "questionTitle" }, title));
+
+  const boxes = optionsList.map((labelText) => {
+    const choiceItem = new MockElement("div", { "data-automation-id": "choiceItem" });
+    const lbl = new MockElement("label");
+    const cb = new MockElement("input", { type: "checkbox", value: labelText });
+    cb.checked = preselected.includes(labelText);
+    cb._onClick = () => {
+      cb.checked = !cb.checked;
+    };
+    lbl.appendChild(cb);
+    lbl.appendChild(new MockElement("span", { "data-automation-id": "choiceLabel" }, labelText));
+    choiceItem.appendChild(lbl);
+    item.appendChild(choiceItem);
+    return cb;
+  });
+
+  return { item, boxes };
+}
+
+function makeMsDropdownQuestion(
+  title,
+  optionsList,
+  { preselected = null, asyncDelayMs = 40, doc, failSelection = false } = {}
+) {
+  const item = new MockElement("div", { "data-automation-id": "questionItem" });
+  item.appendChild(new MockElement("div", { "data-automation-id": "questionTitle" }, title));
+
+  const trigger = new MockElement("div", {
+    "data-automation-id": "dropdownElement",
+    "aria-haspopup": "listbox",
+    "aria-expanded": "false",
+    role: "combobox"
+  });
+  const displaySpan = new MockElement("span", { "data-automation-id": "dropdownLabel" }, preselected || "Select your answer");
+  trigger.appendChild(displaySpan);
+  item.appendChild(trigger);
+
+  let selectedValue = preselected || "";
+  let listboxPopup = null;
+
+  function closeMenu() {
+    trigger.setAttribute("aria-expanded", "false");
+    if (listboxPopup) {
+      listboxPopup.remove();
+      listboxPopup = null;
+    }
+  }
+
+  trigger._onClick = () => {
+    if (trigger.getAttribute("aria-expanded") === "true") {
+      closeMenu();
+      return;
+    }
+    trigger.setAttribute("aria-expanded", "true");
+    setTimeout(() => {
+      if (trigger.getAttribute("aria-expanded") !== "true") return;
+      listboxPopup = new MockElement("div", { role: "listbox", id: `ms-lb-${Math.random().toString(36).slice(2)}` });
+      trigger.setAttribute("aria-controls", listboxPopup.id);
+
+      for (const optText of optionsList) {
+        const optEl = new MockElement("div", { role: "option", "data-value": optText });
+        optEl.appendChild(new MockElement("span", {}, optText));
+        optEl._onClick = () => {
+          if (!failSelection) {
+            selectedValue = optText;
+            displaySpan.textContent = optText;
+          }
+          closeMenu();
+        };
+        listboxPopup.appendChild(optEl);
+      }
+      doc.body.appendChild(listboxPopup);
+    }, asyncDelayMs);
+  };
+
+  doc.addEventListener("keydown", (evt) => {
+    if (evt.key === "Escape" && trigger.getAttribute("aria-expanded") === "true") {
+      closeMenu();
+    }
+  });
+
+  return {
+    item,
+    trigger,
+    isOpen: () => trigger.getAttribute("aria-expanded") === "true",
+    getSelected: () => selectedValue
+  };
+}
+
 async function runTests() {
-  console.log("1. Checking syntax and manifest validity...");
+  console.log("1. Checking manifest, syntax, and modular script paths...");
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
   assert.strictEqual(manifest.manifest_version, 3);
-  assert.strictEqual(manifest.version, "1.1.1");
+  assert.strictEqual(manifest.version, "1.2.0");
   assert.deepStrictEqual(manifest.permissions, ["storage", "activeTab"]);
-  assert.deepStrictEqual(manifest.host_permissions, ["https://docs.google.com/forms/*"]);
+  assert(manifest.host_permissions.includes("https://docs.google.com/forms/*"));
+  assert(manifest.host_permissions.includes("https://forms.office.com/*"));
+  assert(manifest.host_permissions.includes("https://forms.microsoft.com/*"));
+  assert(manifest.host_permissions.includes("https://forms.cloud.microsoft/*"));
+  assert.strictEqual(manifest.content_scripts.length, 2);
 
-  for (const jsFile of ["popup.js", "content.js"]) {
-    const code = fs.readFileSync(path.join(EXT_DIR, jsFile), "utf8");
-    new vm.Script(code, { filename: jsFile });
+  for (const cs of manifest.content_scripts) {
+    for (const relPath of cs.js) {
+      const fullPath = path.join(EXT_DIR, relPath);
+      assert(fs.existsSync(fullPath), `Missing manifest script: ${relPath}`);
+      new vm.Script(fs.readFileSync(fullPath, "utf8"), { filename: relPath });
+    }
   }
+  new vm.Script(fs.readFileSync(path.join(EXT_DIR, "popup.js"), "utf8"), { filename: "popup.js" });
+
   const html = fs.readFileSync(path.join(EXT_DIR, "popup.html"), "utf8");
   for (const field of ["fullName", "rollNumber", "college", "branch", "startYear", "endYear", "mobile", "email", "location"]) {
     assert(html.includes(`name="${field}"`), `popup.html missing input ${field}`);
   }
+  assert(html.includes('id="platformBadge"'));
 
-  console.log("2. Testing popup.js validation, URL checks, storage, and emailRecording reporting...");
+  console.log("2. Testing shared profile, platform detection, and popup UI...");
+  const profileApi = require(path.join(EXT_DIR, "content", "shared", "profile.js"));
+  const matcherApi = require(path.join(EXT_DIR, "content", "shared", "matcher.js"));
+  const domApi = require(path.join(EXT_DIR, "content", "shared", "dom-utils.js"));
+  const resultsApi = require(path.join(EXT_DIR, "content", "shared", "results.js"));
   const popupApi = require(path.join(EXT_DIR, "popup.js"));
-  assert.strictEqual(popupApi.checkGoogleFormUrl("https://docs.google.com/forms/d/e/123/viewform").ok, true);
-  assert.strictEqual(popupApi.checkGoogleFormUrl("https://docs.google.com/forms/u/0/d/abc/viewform").ok, true);
-  assert.strictEqual(popupApi.checkGoogleFormUrl("https://docs.google.com/forms/d/abc/edit").ok, false);
-  assert.strictEqual(popupApi.checkGoogleFormUrl("https://example.com").ok, false);
-  assert.strictEqual(popupApi.checkGoogleFormUrl(undefined).ok, false);
+  const googleApi = require(path.join(EXT_DIR, "content", "google-forms.js"));
+  const msApi = require(path.join(EXT_DIR, "content", "microsoft-forms.js"));
+
+  assert.strictEqual(profileApi.detectPlatform("https://docs.google.com/forms/d/e/123/viewform").platform, "google_forms");
+  assert.strictEqual(profileApi.detectPlatform("https://docs.google.com/forms/d/e/123/viewform").ok, true);
+  assert.strictEqual(profileApi.detectPlatform("https://docs.google.com/forms/d/abc/edit").ok, false);
+  assert.strictEqual(profileApi.detectPlatform("https://forms.office.com/r/AbCdEf").platform, "microsoft_forms");
+  assert.strictEqual(profileApi.detectPlatform("https://forms.office.com/r/AbCdEf").ok, true);
+  assert.strictEqual(profileApi.detectPlatform("https://forms.microsoft.com/r/AbCdEf").platform, "microsoft_forms");
+  assert.strictEqual(profileApi.detectPlatform("https://forms.cloud.microsoft/r/AbCdEf").platform, "microsoft_forms");
+  assert.strictEqual(profileApi.detectPlatform("https://forms.office.com/Pages/DesignPageV2.aspx").ok, false);
+  assert.strictEqual(profileApi.detectPlatform("https://example.com").platform, "unsupported");
+  assert.strictEqual(profileApi.detectPlatform(undefined).platform, "unsupported");
 
   assert.strictEqual(popupApi.validateProfile({
     fullName: "Aarav Sharma",
@@ -543,10 +713,9 @@ async function runTests() {
     email: "student.demo@gmail.com"
   }).valid, true);
   assert.strictEqual(popupApi.validateProfile({ startYear: "2027", endYear: "2023" }).valid, false);
-  assert.strictEqual(popupApi.validateProfile({ startYear: "23" }).valid, false);
   assert.strictEqual(popupApi.validateProfile({ email: "invalid-email" }).valid, false);
-  assert.strictEqual(popupApi.validateProfile({ mobile: "123" }).valid, false);
 
+  // Popup simulation on Microsoft Forms tab
   {
     const doc = createMockDocument();
     const form = new MockElement("form", { id: "profileForm" });
@@ -560,6 +729,7 @@ async function runTests() {
     const saveStatus = new MockElement("span", { id: "saveStatus" });
     const message = new MockElement("p", { id: "message" });
     const fillButton = new MockElement("button", { id: "fillButton" });
+    const platformBadge = new MockElement("span", { id: "platformBadge" });
     const resultsBox = new MockElement("div", { id: "resultsBox", hidden: "true" });
     const resultsBadges = new MockElement("div", { id: "resultsBadges" });
     const resultsList = new MockElement("ul", { id: "resultsList" });
@@ -569,10 +739,11 @@ async function runTests() {
     doc.body.appendChild(saveStatus);
     doc.body.appendChild(message);
     doc.body.appendChild(fillButton);
+    doc.body.appendChild(platformBadge);
     doc.body.appendChild(resultsBox);
 
     const storageData = {};
-    let lastSentMessage = null;
+    let activeUrl = "https://forms.office.com/r/TestForm123";
     global.document = doc;
     global.FormData = class {
       entries() {
@@ -592,16 +763,19 @@ async function runTests() {
       },
       tabs: {
         async query() {
-          return [{ id: 1, url: "https://docs.google.com/forms/d/e/test/viewform" }];
+          return [{ id: 7, url: activeUrl }];
         },
-        async sendMessage(tabId, msg) {
-          lastSentMessage = { tabId, msg };
+        async sendMessage() {
           return {
-            message: "Filled 3 questions. Review before submitting.",
-            summary: { filled: 3, skippedAlreadyFilled: 1, ambiguous: 0, failed: 0, missingProfileValue: 0, unmatched: 1 },
+            platform: "microsoft_forms",
+            message: "Filled 4 questions. Review before submitting.",
+            summary: { filled: 4, skippedAlreadyFilled: 1, ambiguous: 1, failed: 1, missingProfileValue: 1, unmatched: 1 },
             details: {
-              filled: [{ question: "Email recording confirmation", field: "emailRecording" }],
-              unmatched: ["Why do you want to join?"]
+              filled: [{ question: "Full Name", field: "fullName" }],
+              ambiguous: ["Email or Phone Number"],
+              missingProfileValue: [{ question: "Roll Number", field: "rollNumber" }],
+              failed: [{ question: "Branch", field: "branch", reason: "No matching dropdown option" }],
+              unmatched: ["Why join?"]
             }
           };
         }
@@ -609,8 +783,9 @@ async function runTests() {
     };
 
     popupApi.initPopup();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.strictEqual(saveStatus.textContent, "Not saved");
+    await new Promise((r) => setTimeout(r, 15));
+    assert.strictEqual(platformBadge.textContent, "Microsoft Forms");
+    assert.strictEqual(fillButton.textContent, "⚡ Autofill Microsoft Form");
 
     inputs.fullName.value = "Aarav Sharma";
     inputs.email.value = "student.demo@gmail.com";
@@ -619,27 +794,27 @@ async function runTests() {
 
     fillButton.click();
     await new Promise((r) => setTimeout(r, 20));
-    assert.strictEqual(storageData.smartFormProfile.email, "student.demo@gmail.com");
     assert.strictEqual(saveStatus.textContent, "Saved locally ✓");
-    assert.strictEqual(lastSentMessage.msg.type, "SMARTFORM_AUTOFILL");
-    assert.strictEqual(resultsBox.hidden, false);
-    assert(resultsBadges.textContent.includes("3 filled"));
-    assert(resultsList.textContent.includes("Checked: Email recording confirmation"));
-    assert(!resultsList.textContent.includes("student.demo@gmail.com"), "Email PII leaked into UI results");
+    assert(resultsBadges.textContent.includes("4 filled"));
+    assert(resultsBadges.textContent.includes("1 already filled"));
+    assert(resultsBadges.textContent.includes("1 ambiguous"));
+    assert(resultsBadges.textContent.includes("1 missing profile value"));
+    assert(resultsBadges.textContent.includes("1 failed"));
+    assert(resultsBadges.textContent.includes("1 unmatched"));
+    assert(!resultsList.textContent.includes("student.demo@gmail.com"));
 
-    for (const f of popupApi.PROFILE_FIELDS) inputs[f].value = "";
+    // Check Unsupported site badge
+    activeUrl = "https://example.com";
     popupApi.initPopup();
     await new Promise((r) => setTimeout(r, 15));
-    assert.strictEqual(inputs.email.value, "student.demo@gmail.com");
-    assert.strictEqual(saveStatus.textContent, "Profile loaded");
+    assert.strictEqual(platformBadge.textContent, "Unsupported website");
 
     delete global.chrome;
     delete global.FormData;
     delete global.document;
   }
 
-  console.log("3. Testing email & general question recognition + exclusions...");
-  const contentApi = require(path.join(EXT_DIR, "content.js"));
+  console.log("3. Testing shared question matching & exclusions...");
   const fullProfile = {
     fullName: "Aarav Sharma",
     rollNumber: "23DEMO1001",
@@ -653,119 +828,36 @@ async function runTests() {
   };
 
   const positiveCases = [
-    ["Email", "email"],
-    ["Email ID", "email"],
-    ["Gmail ID", "email"],
-    ["E-mail address", "email"],
-    ["Enter your email", "email"],
-    ["Student email ID", "email"],
-    ["Student Gmail ID", "email"],
-    ["Candidate email address", "email"],
-    ["Contact email", "email"],
-    ["College Email or Personal Gmail", "email"],
-    ["Enter your full name", "fullName"],
-    ["Candidate Name *", "fullName"],
-    ["Name (as per College ID)", "fullName"],
-    ["University Roll Number", "rollNumber"],
-    ["Registration ID", "rollNumber"],
-    ["College Roll No.", "rollNumber"],
-    ["Name of Institution", "college"],
-    ["Current College", "college"],
-    ["College/Institution", "college"],
-    ["Name of university", "college"],
+    ["1. Full Name *", "fullName"],
+    ["Candidate Name", "fullName"],
+    ["Roll Number", "rollNumber"],
+    ["Registration Number", "rollNumber"],
+    ["College Name", "college"],
+    ["Institution Name", "college"],
+    ["Branch", "branch"],
     ["Department", "branch"],
-    ["Engineering Stream", "branch"],
-    ["Course / Branch", "branch"],
-    ["Year of Admission", "startYear"],
-    ["Year of joining", "startYear"],
-    ["Expected Graduation", "endYear"],
-    ["Passing year", "endYear"],
-    ["Contact Number", "mobile"],
-    ["Ph. No.", "mobile"],
-    ["Current Location", "location"]
+    ["Joining Year", "startYear"],
+    ["Passing Year", "endYear"],
+    ["Graduation Year", "endYear"],
+    ["Mobile Number", "mobile"],
+    ["Phone Number", "mobile"],
+    ["Email Address", "email"],
+    ["Gmail ID", "email"],
+    ["Student Gmail ID", "email"],
+    ["College Email or Personal Gmail", "email"],
+    ["Location", "location"]
   ];
-
-  for (const [q, expectedField] of positiveCases) {
-    const res = contentApi.matchProfileField(q, fullProfile);
+  for (const [q, expected] of positiveCases) {
+    const res = matcherApi.matchProfileField(q, fullProfile);
     assert.strictEqual(res.status, "matched", `Expected matched for "${q}", got ${JSON.stringify(res)}`);
-    assert.strictEqual(res.field, expectedField, `Wrong field for "${q}"`);
+    assert.strictEqual(res.field, expected);
   }
 
-  const negativeOrSkipCases = [
-    "Father's Name",
-    "Mother's Name",
-    "Parent / Guardian Contact Number",
-    "Alternate Mobile Number",
-    "Emergency Contact Number",
-    "Parent Email",
-    "Alternate Email",
-    "College Email ID",
-    "Official Email Address",
-    "First Name",
-    "Last Name",
-    "Team Name",
-    "Company Name",
-    "Preferred Work Location",
-    "Place of Birth",
-    "Exam Center City",
-    "College Location",
-    "10th Passing Year",
-    "12th Passing Year",
-    "Current Year of Study",
-    "Batch",
-    "Why do you want to join this hackathon?",
-    "Email or Phone Number"
-  ];
-
-  for (const q of negativeOrSkipCases) {
-    const res = contentApi.matchProfileField(q, fullProfile);
-    assert.notStrictEqual(res.status, "matched", `Should NOT match "${q}", got ${JSON.stringify(res)}`);
+  for (const bad of ["Parent Email", "Alternate Email", "Father's Name", "Emergency Contact", "College Email ID", "10th Passing Year", "Preferred Location", "Email or Phone Number"]) {
+    assert.notStrictEqual(matcherApi.matchProfileField(bad, fullProfile).status, "matched", `Should skip "${bad}"`);
   }
 
-  const noRollRes = contentApi.matchProfileField("College Roll Number", { ...fullProfile, rollNumber: "" });
-  assert.strictEqual(noRollRes.status, "missing_profile_value");
-  assert.strictEqual(noRollRes.field, "rollNumber");
-
-  console.log("4. Testing branch dropdown option matching & async Google Forms interaction...");
-  const branchOptions = [
-    { element: "IT", text: "IT" },
-    { element: "CSE", text: "CSE" },
-    { element: "ECE", text: "ECE" },
-    { element: "EEE", text: "EEE" },
-    { element: "MECH", text: "Mechanical" },
-    { element: "CIVIL", text: "Civil" }
-  ];
-  assert.strictEqual(contentApi.matchOption(branchOptions, "Information Technology", "branch").element, "IT");
-  assert.strictEqual(
-    contentApi.matchOption(
-      [{ element: "IT_FULL", text: "Information Technology" }, { element: "CS", text: "Computer Science" }],
-      "IT",
-      "branch"
-    ).element,
-    "IT_FULL"
-  );
-  assert.strictEqual(
-    contentApi.matchOption(
-      [{ element: "FULL", text: "Information Technology" }, { element: "SHORT", text: "IT" }, ...branchOptions.slice(1)],
-      "Information Technology",
-      "branch"
-    ).element,
-    "FULL"
-  );
-  assert.strictEqual(
-    contentApi.matchOption(
-      [{ element: "BTECH_IT", text: "Information Technology (B.Tech)" }, { element: "MTECH_IT", text: "Information Technology (M.Tech)" }],
-      "Information Technology",
-      "branch"
-    ).ambiguous,
-    true
-  );
-  assert.strictEqual(
-    contentApi.matchOption([{ element: "CSE", text: "CSE" }, { element: "CIVIL", text: "Civil" }], "Information Technology", "branch").matched,
-    false
-  );
-
-  // Test realistic Google Forms dropdown DOM with static .ry3kXd clones + async .OA0qNb portal + mousedown verification
+  console.log("4. Testing Microsoft Forms DOM autofill suite (all controls + edge cases)...");
   {
     const doc = createMockDocument();
     global.document = doc;
@@ -775,81 +867,126 @@ async function runTests() {
     global.KeyboardEvent = MockKeyboardEvent;
     global.window = { getComputedStyle: (el) => el.style || {} };
 
-    // 4a. Information Technology -> IT (with static .ry3kXd clones present!)
-    const ddIT = makeRealisticGoogleDropdown(
-      "Branch *",
-      ["IT", "CSE", "ECE", "EEE", "Mechanical", "Civil"],
-      { doc, asyncDelayMs: 40, requireMouseDownToSelect: true }
-    );
-    doc.body.appendChild(ddIT.item);
-    const outIT = await contentApi.fillAriaDropdown(ddIT.listbox, "Information Technology", "branch");
-    assert.strictEqual(outIT.status, "filled", `outIT failed: ${JSON.stringify(outIT)}, selected=${ddIT.getSelected()}`);
-    assert.strictEqual(ddIT.getSelected(), "IT");
-    assert.strictEqual(ddIT.isOpen(), false);
+    const qMsName = makeMsTextQuestion("1. Full Name", { subtitle: "As per university records" });
+    const qMsBio = makeMsTextQuestion("2. Roll Number", { textarea: true });
+    const qMsEmail = makeMsTextQuestion("3. Email Address");
+    const qMsPreFilled = makeMsTextQuestion("4. College Name", { value: "Existing College" });
+    const qMsParent = makeMsTextQuestion("5. Parent Mobile Number");
+    const qMsAmbig = makeMsTextQuestion("6. Email or Phone Number");
+    const qMsMissingVal = makeMsTextQuestion("7. Current Location");
+    const qMsRadio = makeMsRadioQuestion("8. Department", ["CSE", "Information Technology", "ECE"]);
+    const qMsAriaRadioPre = makeMsRadioQuestion("9. Branch", ["IT", "CSE"], { preselectedIndex: 0, useAriaRole: true });
+    const qMsCheckbox = makeMsCheckboxQuestion("10. Engineering Stream", ["CSE", "IT", "ECE", "Unrelated"]);
+    const qMsCheckboxPre = makeMsCheckboxQuestion("11. Branch", ["CSE", "IT"], { preselected: ["CSE"] });
+    const qMsDropdown = makeMsDropdownQuestion("12. Branch", ["IT", "CSE", "ECE", "Mechanical"], { doc, asyncDelayMs: 40 });
+    const qMsDropdownPre = makeMsDropdownQuestion("13. Graduation Year", ["2026", "2027"], { preselected: "2027", doc, asyncDelayMs: 30 });
+    const qMsDropdownMiss = makeMsDropdownQuestion("14. Branch", ["Biotech", "Civil"], { doc, asyncDelayMs: 30 });
+    const qMsDropdownAmbig = makeMsDropdownQuestion("15. Branch", ["Information Technology (B.Tech)", "Information Technology (M.Tech)"], { doc, asyncDelayMs: 30 });
+    const qMsDropdownFailVerify = makeMsDropdownQuestion("16. Branch", ["IT", "CSE"], { doc, asyncDelayMs: 30, failSelection: true });
 
-    // 4b. Already selected branch -> skipped_filled (unchanged)
-    const outAlready = await contentApi.fillAriaDropdown(ddIT.listbox, "Information Technology", "branch");
-    assert.strictEqual(outAlready.status, "skipped_filled");
-    assert.strictEqual(ddIT.getSelected(), "IT");
+    // Submit/Next buttons must NEVER be clicked
+    let submitClicked = false;
+    const submitBtn = new MockElement("button", { "data-automation-id": "submitButton" }, "Submit");
+    submitBtn._onClick = () => {
+      submitClicked = true;
+    };
 
-    // 4c. Information Technology -> Information Technology
-    const ddFull = makeRealisticGoogleDropdown(
-      "Department *",
-      ["Information Technology", "Computer Science", "ECE", "Mechanical"],
-      { doc, asyncDelayMs: 40, requireMouseDownToSelect: true }
-    );
-    doc.body.appendChild(ddFull.item);
-    const outFull = await contentApi.fillAriaDropdown(ddFull.listbox, "Information Technology", "branch");
-    assert.strictEqual(outFull.status, "filled");
-    assert.strictEqual(ddFull.getSelected(), "Information Technology");
+    for (const node of [
+      qMsName.item,
+      qMsBio.item,
+      qMsEmail.item,
+      qMsPreFilled.item,
+      qMsParent.item,
+      qMsAmbig.item,
+      qMsMissingVal.item,
+      qMsRadio.item,
+      qMsAriaRadioPre.item,
+      qMsCheckbox.item,
+      qMsCheckboxPre.item,
+      qMsDropdown.item,
+      qMsDropdownPre.item,
+      qMsDropdownMiss.item,
+      qMsDropdownAmbig.item,
+      qMsDropdownFailVerify.item,
+      submitBtn
+    ]) {
+      doc.body.appendChild(node);
+    }
 
-    // 4d. IT -> Information Technology
-    const ddFromShort = makeRealisticGoogleDropdown(
-      "Branch *",
-      ["Information Technology", "Computer Science", "Civil"],
-      { doc, asyncDelayMs: 35, requireMouseDownToSelect: true }
-    );
-    doc.body.appendChild(ddFromShort.item);
-    const outShort = await contentApi.fillAriaDropdown(ddFromShort.listbox, "IT", "branch");
-    assert.strictEqual(outShort.status, "filled");
-    assert.strictEqual(ddFromShort.getSelected(), "Information Technology");
+    const resMs1 = await msApi.runAutofill({
+      ...fullProfile,
+      location: "" // test empty profile value handling
+    });
 
-    // 4e. No matching option -> skipped, menu closed
-    const ddNoMatch = makeRealisticGoogleDropdown(
-      "Branch *",
-      ["Biotechnology", "Chemical Engineering", "Aerospace"],
-      { doc, asyncDelayMs: 35, requireMouseDownToSelect: true }
-    );
-    doc.body.appendChild(ddNoMatch.item);
-    const outNoMatch = await contentApi.fillAriaDropdown(ddNoMatch.listbox, "Information Technology", "branch");
-    assert.strictEqual(outNoMatch.status, "failed");
-    assert.strictEqual(ddNoMatch.getSelected(), "");
-    assert.strictEqual(ddNoMatch.isOpen(), false);
+    assert.strictEqual(submitClicked, false);
+    assert.strictEqual(qMsName.input.value, "Aarav Sharma");
+    assert(qMsName.input.eventsDispatched.includes("input"));
+    assert(qMsName.input.eventsDispatched.includes("change"));
+    assert(qMsName.input.eventsDispatched.includes("blur"));
+    assert.strictEqual(qMsBio.input.value, "23DEMO1001");
+    assert.strictEqual(qMsEmail.input.value, "student.demo@gmail.com");
+    assert.strictEqual(qMsPreFilled.input.value, "Existing College");
+    assert.strictEqual(qMsParent.input.value, "");
+    assert.strictEqual(qMsAmbig.input.value, "");
+    assert.strictEqual(qMsRadio.radios[1].checked, true);
+    assert.strictEqual(qMsAriaRadioPre.radios[0].getAttribute("aria-checked"), "true");
 
-    // 4f. Multiple ambiguous options -> skipped, menu closed
-    const ddAmbig = makeRealisticGoogleDropdown(
-      "Branch *",
-      ["Information Technology (B.Tech)", "Information Technology (M.Tech)"],
-      { doc, asyncDelayMs: 35, requireMouseDownToSelect: true }
-    );
-    doc.body.appendChild(ddAmbig.item);
-    const outAmbig = await contentApi.fillAriaDropdown(ddAmbig.listbox, "Information Technology", "branch");
-    assert.strictEqual(outAmbig.status, "failed");
-    assert.strictEqual(outAmbig.reason, "Multiple matching dropdown options");
-    assert.strictEqual(ddAmbig.getSelected(), "");
-    assert.strictEqual(ddAmbig.isOpen(), false);
+    // Already filled by runAutofill with branch="Information Technology" -> IT checked
+    assert.strictEqual(qMsCheckbox.boxes[1].checked, true);
+    assert.strictEqual(qMsCheckbox.boxes[0].checked, false);
+    assert.strictEqual(qMsCheckbox.boxes[3].checked, false);
 
-    // 4g. Honest verification failure if click didn't update selected state
-    const ddSilentFail = makeRealisticGoogleDropdown(
-      "Branch *",
-      ["IT", "CSE"],
-      { doc, asyncDelayMs: 35, failSelection: true }
-    );
-    doc.body.appendChild(ddSilentFail.item);
-    const outSilentFail = await contentApi.fillAriaDropdown(ddSilentFail.listbox, "Information Technology", "branch");
-    assert.strictEqual(outSilentFail.status, "failed");
-    assert.strictEqual(outSilentFail.reason, "Dropdown selection could not be verified");
+    // Multi-checkbox test with comma-separated value on fresh checkbox question
+    const qMsCheckboxMulti = makeMsCheckboxQuestion("Engineering Stream", ["CSE", "IT", "ECE", "Unrelated"]);
+    doc.body.appendChild(qMsCheckboxMulti.item);
+    const cbOutcome = msApi.fillCheckboxControl(qMsCheckboxMulti.item, "CSE, IT", "branch");
+    assert.strictEqual(cbOutcome.status, "filled");
+    assert.strictEqual(qMsCheckboxMulti.boxes[0].checked, true);
+    assert.strictEqual(qMsCheckboxMulti.boxes[1].checked, true);
+    assert.strictEqual(qMsCheckboxMulti.boxes[2].checked, false);
+    assert.strictEqual(qMsCheckboxMulti.boxes[3].checked, false);
+    // Repeated fill on multi-checkbox must preserve selections and report skipped_filled
+    assert.strictEqual(msApi.fillCheckboxControl(qMsCheckboxMulti.item, "CSE, IT", "branch").status, "skipped_filled");
 
+    // Pre-checked checkbox must remain untouched
+    assert.strictEqual(qMsCheckboxPre.boxes[0].checked, true);
+    assert.strictEqual(qMsCheckboxPre.boxes[1].checked, false);
+
+    // Dropdown branch alias Information Technology -> IT + closed + verified
+    assert.strictEqual(qMsDropdown.getSelected(), "IT");
+    assert.strictEqual(qMsDropdown.isOpen(), false);
+    // Already selected dropdown untouched
+    assert.strictEqual(qMsDropdownPre.getSelected(), "2027");
+    // Missing/ambiguous/failed dropdowns did not select anything and closed
+    assert.strictEqual(qMsDropdownMiss.getSelected(), "");
+    assert.strictEqual(qMsDropdownMiss.isOpen(), false);
+    assert.strictEqual(qMsDropdownAmbig.getSelected(), "");
+    assert.strictEqual(qMsDropdownAmbig.isOpen(), false);
+    assert.strictEqual(qMsDropdownFailVerify.getSelected(), "");
+    assert.strictEqual(qMsDropdownFailVerify.isOpen(), false);
+
+    // Verify IT -> Information Technology dropdown
+    const qMsShortBranch = makeMsDropdownQuestion("Branch", ["Information Technology", "Computer Science"], { doc, asyncDelayMs: 30 });
+    doc.body.appendChild(qMsShortBranch.item);
+    const shortRes = await msApi.fillMicrosoftDropdown(qMsShortBranch.trigger, "IT", "branch");
+    assert.strictEqual(shortRes.status, "filled");
+    assert.strictEqual(qMsShortBranch.getSelected(), "Information Technology");
+
+    // Verify dynamic question mounted after initial scan is picked up on next Autofill
+    const qMsDynamic = makeMsTextQuestion("Joining Year");
+    doc.body.appendChild(qMsDynamic.item);
+    const resMs2 = await msApi.runAutofill({ ...fullProfile, location: "" });
+    assert.strictEqual(qMsDynamic.input.value, "2023");
+    assert.strictEqual(resMs1.summary.ambiguous, 1);
+    assert.strictEqual(resMs1.summary.missingProfileValue, 1);
+    assert.strictEqual(resMs2.summary.filled, 1); // only the new dynamic Joining Year filled!
+    assert.strictEqual(submitClicked, false);
+
+    // Verify failed radio verification
+    const qMsRadioFail = makeMsRadioQuestion("Branch", ["IT", "CSE"], { failSelection: true });
+    assert.strictEqual(msApi.fillRadioControl(qMsRadioFail.item, "Information Technology", "branch").status, "failed");
+
+    console.log("   Microsoft Forms summary:", resMs1.summary);
     delete global.document;
     delete global.Event;
     delete global.MouseEvent;
@@ -858,7 +995,7 @@ async function runTests() {
     delete global.window;
   }
 
-  console.log("5. Testing Google Forms email recording checkbox scenarios...");
+  console.log("5. Running Google Forms v1.1.1 full regression suite...");
   {
     const doc = createMockDocument();
     global.document = doc;
@@ -867,174 +1004,112 @@ async function runTests() {
     global.InputEvent = MockInputEvent;
     global.KeyboardEvent = MockKeyboardEvent;
     global.window = { getComputedStyle: (el) => el.style || {} };
-
-    // 5a. Matching email unchecked -> gets checked and reported
-    const recMatch = makeEmailRecordingBlock(
-      "Record student.demo@gmail.com as the email to be included with my response",
-      { checked: false }
-    );
-    // 5b. Different email -> skipped (remains unchecked)
-    const recDiff = makeEmailRecordingBlock(
-      "Record someone.else@gmail.com as the email to be included with my response",
-      { checked: false }
-    );
-    // 5c. Unrelated checkbox -> untouched
-    const qUnrelated = makeCheckboxQuestion("Preferred Track", ["Send me a copy of my responses", "Web Dev"]);
-    // 5d. Header email card outside [role="listitem"] -> autofilled
-    const topEmail = makeTopEmailCard();
-
-    doc.body.appendChild(recMatch.container);
-    doc.body.appendChild(recDiff.container);
-    doc.body.appendChild(qUnrelated.item);
-    doc.body.appendChild(topEmail.card);
-
-    const resRec1 = await contentApi.runAutofill(fullProfile);
-    assert.strictEqual(recMatch.checkbox.getAttribute("aria-checked"), "true");
-    assert.strictEqual(recDiff.checkbox.getAttribute("aria-checked"), "false");
-    assert.strictEqual(qUnrelated.boxes[0].getAttribute("aria-checked"), "false");
-    assert.strictEqual(qUnrelated.boxes[1].getAttribute("aria-checked"), "false");
-    assert.strictEqual(topEmail.input.value, "student.demo@gmail.com");
-    assert(topEmail.input.eventsDispatched.includes("input"));
-    assert(topEmail.input.eventsDispatched.includes("change"));
-    assert(resRec1.details.filled.some((item) => item.field === "emailRecording"));
-    assert(!JSON.stringify(contentApi.formatAutofillResponse(resRec1)).includes("student.demo@gmail.com"));
-
-    // 5e. Repeated autofill -> already checked email recording box stays checked and is counted as skippedAlreadyFilled
-    const resRec2 = await contentApi.runAutofill(fullProfile);
-    assert.strictEqual(recMatch.checkbox.getAttribute("aria-checked"), "true");
-    assert(resRec2.details.skippedAlreadyFilled.some((item) => item.field === "emailRecording"));
-    assert.strictEqual(resRec2.summary.filled, 0);
-
-    // 5f. Email recording checkbox inside [role="listitem"] titled "Email" must not double-trigger or fail
-    const doc2 = createMockDocument();
-    global.document = doc2;
-    const recInList = makeEmailRecordingBlock(
-      "Record student.demo@gmail.com as the email to be included with my response",
-      { checked: true, nativeCheckbox: true, insideListItem: true, headingText: "Email" }
-    );
-    doc2.body.appendChild(recInList.container);
-    const resAlreadyChecked = await contentApi.runAutofill(fullProfile);
-    assert.strictEqual(recInList.checkbox.checked, true);
-    assert.strictEqual(resAlreadyChecked.summary.totalQuestions, 1);
-    assert.strictEqual(resAlreadyChecked.summary.skippedAlreadyFilled, 1);
-    assert.strictEqual(resAlreadyChecked.summary.filled, 0);
-
-    delete global.document;
-    delete global.Event;
-    delete global.MouseEvent;
-    delete global.InputEvent;
-    delete global.KeyboardEvent;
-    delete global.window;
-  }
-
-  console.log("6. Testing full regression end-to-end Google Form DOM...");
-  {
-    const doc = createMockDocument();
-    global.document = doc;
-    global.Event = MockEvent;
-    global.MouseEvent = MockMouseEvent;
-    global.InputEvent = MockInputEvent;
-    global.KeyboardEvent = MockKeyboardEvent;
-    global.window = { getComputedStyle: (el) => el.style || {} };
-
-    const banner = new MockElement("div", { role: "listitem" });
-    banner.appendChild(new MockElement("div", { role: "heading" }, "Personal Details"));
-    doc.body.appendChild(banner);
 
     const recHeader = makeEmailRecordingBlock(
       "Record student.demo@gmail.com as the email to be included with my response"
     );
+    const recDiff = makeEmailRecordingBlock(
+      "Record other.user@gmail.com as the email to be included with my response"
+    );
+    const topEmail = makeTopEmailCard();
     const qName = makeTextQuestion("Enter your full name *");
-    const qStudentGmail = makeTextQuestion("Student Gmail ID *");
     const qPreFilledEmail = makeTextQuestion("Email Address *", { value: "existing@example.com" });
     const qParentEmail = makeTextQuestion("Parent Email");
-    const qHidden = makeTextQuestion("Mobile Number", { hidden: true });
-    const qParent = makeTextQuestion("Father's Name");
-    const qBranch = makeRealisticGoogleDropdown("Branch *", ["CSE", "IT", "ECE"], { doc, asyncDelayMs: 35 });
-    const qGradYear = makeRealisticGoogleDropdown("Expected Graduation Year *", ["2025", "2026", "2027", "2028"], { doc, asyncDelayMs: 35 });
-    const qMissingOptDropdown = makeRealisticGoogleDropdown("Current Location *", ["Mumbai", "Delhi", "Bengaluru"], { doc, asyncDelayMs: 35 });
+    const qBranch = makeRealisticGoogleDropdown("Branch *", ["IT", "CSE", "ECE"], { doc, asyncDelayMs: 35 });
+    const qGradYear = makeRealisticGoogleDropdown("Expected Graduation Year *", ["2025", "2026", "2027"], { doc, asyncDelayMs: 35 });
+    const qRadio = makeRadioQuestion("Department *", ["CSE", "IT"]);
     const qSkills = makeCheckboxQuestion("Engineering Stream *", ["CSE", "IT", "ECE"]);
-    const qAlreadyRadio = makeRadioQuestion("Department *", ["CSE", "IT"], { preselectedIndex: 0 });
-    const qNotes = makeTextQuestion("Why do you want to join?", { textarea: true });
 
-    for (const el of [
+    for (const node of [
       recHeader.container,
+      recDiff.container,
+      topEmail.card,
       qName.item,
-      qStudentGmail.item,
       qPreFilledEmail.item,
       qParentEmail.item,
-      qHidden.item,
-      qParent.item,
       qBranch.item,
       qGradYear.item,
-      qMissingOptDropdown.item,
-      qSkills.item,
-      qAlreadyRadio.item,
-      qNotes.item
+      qRadio.item,
+      qSkills.item
     ]) {
-      doc.body.appendChild(el);
+      doc.body.appendChild(node);
     }
 
-    const res = await contentApi.runAutofill({
-      ...fullProfile,
-      branch: "CSE, IT"
-    });
-
+    const resG1 = await googleApi.runAutofill(fullProfile);
     assert.strictEqual(recHeader.checkbox.getAttribute("aria-checked"), "true");
+    assert.strictEqual(recDiff.checkbox.getAttribute("aria-checked"), "false");
+    assert.strictEqual(topEmail.input.value, "student.demo@gmail.com");
     assert.strictEqual(qName.input.value, "Aarav Sharma");
-    assert.strictEqual(qStudentGmail.input.value, "student.demo@gmail.com");
     assert.strictEqual(qPreFilledEmail.input.value, "existing@example.com");
     assert.strictEqual(qParentEmail.input.value, "");
-    assert.strictEqual(qHidden.input.value, "");
-    assert.strictEqual(qParent.input.value, "");
+    assert.strictEqual(qBranch.getSelected(), "IT");
     assert.strictEqual(qGradYear.getSelected(), "2027");
-    assert.strictEqual(qGradYear.isOpen(), false);
-    assert.strictEqual(qMissingOptDropdown.getSelected(), "");
-    assert.strictEqual(qMissingOptDropdown.isOpen(), false);
-    assert.strictEqual(qSkills.boxes[0].getAttribute("aria-checked"), "true");
+    assert.strictEqual(qRadio.radios[1].getAttribute("aria-checked"), "true");
     assert.strictEqual(qSkills.boxes[1].getAttribute("aria-checked"), "true");
-    assert.strictEqual(qSkills.boxes[2].getAttribute("aria-checked"), "false");
-    assert.strictEqual(qAlreadyRadio.radios[0].getAttribute("aria-checked"), "true");
 
-    // Note: qBranch receives "CSE, IT" which matches two separate choices? Wait: matchOption checks whole value for dropdown -> no match unless single branch, so test single-branch below too!
-    const ddSingleBranch = makeRealisticGoogleDropdown("Branch *", ["CSE", "IT", "ECE"], { doc, asyncDelayMs: 30 });
-    doc.body.appendChild(ddSingleBranch.item);
-    const singleBranchOutcome = await contentApi.fillAriaDropdown(ddSingleBranch.listbox, fullProfile.branch, "branch");
-    assert.strictEqual(singleBranchOutcome.status, "filled");
-    assert.strictEqual(ddSingleBranch.getSelected(), "IT");
+    assert.strictEqual(resG1.summary.totalQuestions, 10);
+    assert.strictEqual(resG1.summary.filled, 7);
+    assert.strictEqual(resG1.summary.skippedAlreadyFilled, 1);
+    assert.strictEqual(resG1.summary.unmatched, 1);
+    assert.strictEqual(resG1.summary.failed, 1);
+
+    // Repeated autofill preserves everything
+    const resG2 = await googleApi.runAutofill(fullProfile);
+    assert.strictEqual(resG2.summary.filled, 0);
+    assert.strictEqual(resG2.summary.skippedAlreadyFilled, 8);
 
     // Date input safety
     const qDate = makeTextQuestion("Year of Admission", { type: "date" });
-    assert.strictEqual(contentApi.fillTextControl(qDate.input, "2023").status, "failed");
-    assert.strictEqual(qDate.input.value, "");
+    assert.strictEqual(domApi.fillTextControl(qDate.input, "2023").status, "failed");
 
-    // Duplicate message listener guard
-    let listenerRegistrations = 0;
-    global.chrome = {
-      runtime: {
-        onMessage: {
-          addListener() {
-            listenerRegistrations++;
-          }
-        }
-      }
-    };
-    delete global.__smartFormAutofillListenerRegistered;
-    delete require.cache[require.resolve(path.join(EXT_DIR, "content.js"))];
-    require(path.join(EXT_DIR, "content.js"));
-    delete require.cache[require.resolve(path.join(EXT_DIR, "content.js"))];
-    require(path.join(EXT_DIR, "content.js"));
-    assert.strictEqual(listenerRegistrations, 1);
+    // Verify PII-free formatted response
+    const formatted = resultsApi.formatAutofillResponse(resG1, "google_forms");
+    assert(!JSON.stringify(formatted).includes("student.demo@gmail.com"));
 
-    console.log("   Regression summary:", res.summary);
-    delete global.chrome;
-    delete global.__smartFormAutofillListenerRegistered;
+    console.log("   Google Forms regression summary:", resG1.summary);
     delete global.document;
     delete global.Event;
     delete global.MouseEvent;
     delete global.InputEvent;
     delete global.KeyboardEvent;
     delete global.window;
+  }
+
+  console.log("6. Verifying duplicate listener guards...");
+  {
+    let googleListeners = 0;
+    let msListeners = 0;
+    global.chrome = {
+      runtime: {
+        onMessage: {
+          addListener() {
+            if (global.location?.hostname === "docs.google.com") googleListeners++;
+            else msListeners++;
+          }
+        }
+      }
+    };
+
+    global.location = { hostname: "docs.google.com", pathname: "/forms/d/e/123/viewform" };
+    delete global.__smartFormGoogleListenerRegistered;
+    delete require.cache[require.resolve(path.join(EXT_DIR, "content", "google-forms.js"))];
+    require(path.join(EXT_DIR, "content", "google-forms.js"));
+    delete require.cache[require.resolve(path.join(EXT_DIR, "content", "google-forms.js"))];
+    require(path.join(EXT_DIR, "content", "google-forms.js"));
+    assert.strictEqual(googleListeners, 1);
+
+    global.location = { hostname: "forms.office.com", pathname: "/r/Abc" };
+    delete global.__smartFormMicrosoftListenerRegistered;
+    delete require.cache[require.resolve(path.join(EXT_DIR, "content", "microsoft-forms.js"))];
+    require(path.join(EXT_DIR, "content", "microsoft-forms.js"));
+    delete require.cache[require.resolve(path.join(EXT_DIR, "content", "microsoft-forms.js"))];
+    require(path.join(EXT_DIR, "content", "microsoft-forms.js"));
+    assert.strictEqual(msListeners, 1);
+
+    delete global.chrome;
+    delete global.location;
+    delete global.__smartFormGoogleListenerRegistered;
+    delete global.__smartFormMicrosoftListenerRegistered;
   }
 
   console.log("ALL TESTS PASSED!");

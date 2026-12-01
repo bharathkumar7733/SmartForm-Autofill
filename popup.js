@@ -1,101 +1,24 @@
 (() => {
-  const PROFILE_KEY = "smartFormProfile";
-  const PROFILE_FIELDS = [
-    "fullName",
-    "rollNumber",
-    "college",
-    "branch",
-    "startYear",
-    "endYear",
-    "mobile",
-    "email",
-    "location"
-  ];
+  const sharedProfile =
+    (typeof globalThis !== "undefined" && globalThis.SmartFormShared?.profile) ||
+    (typeof require === "function" ? require("./content/shared/profile") : null);
 
-  function sanitizeProfile(raw = {}) {
-    const clean = {};
-    for (const key of PROFILE_FIELDS) {
-      clean[key] = String(raw[key] ?? "").trim();
-    }
-    return clean;
-  }
-
-  function hasAnyProfileValue(profile = {}) {
-    return PROFILE_FIELDS.some((key) => String(profile[key] ?? "").trim().length > 0);
-  }
-
-  function profilesEqual(a = {}, b = {}) {
-    return PROFILE_FIELDS.every((key) => String(a[key] ?? "").trim() === String(b[key] ?? "").trim());
-  }
-
-  function validateProfile(profile = {}) {
-    const clean = sanitizeProfile(profile);
-    const errors = {};
-
-    if (clean.startYear) {
-      const year = Number(clean.startYear);
-      if (!/^\d{4}$/.test(clean.startYear) || year < 1950 || year > 2100) {
-        errors.startYear = "Enter a valid 4-digit start year (e.g. 2023).";
-      }
-    }
-
-    if (clean.endYear) {
-      const year = Number(clean.endYear);
-      if (!/^\d{4}$/.test(clean.endYear) || year < 1950 || year > 2100) {
-        errors.endYear = "Enter a valid 4-digit end year (e.g. 2027).";
-      }
-    }
-
-    if (!errors.startYear && !errors.endYear && clean.startYear && clean.endYear) {
-      if (Number(clean.startYear) > Number(clean.endYear)) {
-        errors.endYear = "End year cannot be earlier than start year.";
-      }
-    }
-
-    if (clean.mobile) {
-      const digits = clean.mobile.replace(/\D/g, "");
-      if (!/^[+\d][\d\s\-().]+$/.test(clean.mobile) || digits.length < 7 || digits.length > 15) {
-        errors.mobile = "Enter a valid mobile number (7–15 digits).";
-      }
-    }
-
-    if (clean.email) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean.email)) {
-        errors.email = "Enter a valid email address (e.g. you@gmail.com).";
-      }
-    }
-
-    const firstField = Object.keys(errors)[0] || null;
-    return {
-      valid: firstField === null,
-      errors,
-      firstField,
-      firstMessage: firstField ? errors[firstField] : ""
-    };
-  }
-
-  function checkGoogleFormUrl(url) {
-    if (!url || typeof url !== "string") {
-      return { ok: false, reason: "unsupported", message: "Open a Google Form first (docs.google.com/forms)." };
-    }
-    if (!url.startsWith("https://docs.google.com/forms/")) {
-      return { ok: false, reason: "unsupported", message: "Open a Google Form first (docs.google.com/forms)." };
-    }
-    if (/^https:\/\/docs\.google\.com\/forms\/.*\/edit(?:[/?#]|$)/i.test(url)) {
-      return {
-        ok: false,
-        reason: "editor",
-        message: "This looks like the Google Form editor. Open the fillable form view to autofill."
-      };
-    }
-    return { ok: true, reason: "ok", message: "" };
-  }
+  const {
+    PROFILE_KEY,
+    PROFILE_FIELDS_LIST: PROFILE_FIELDS,
+    sanitizeProfile,
+    hasAnyProfileValue,
+    profilesEqual,
+    validateProfile,
+    detectPlatform
+  } = sharedProfile;
 
   function initPopup() {
     const form = document.getElementById("profileForm");
     const saveStatus = document.getElementById("saveStatus");
     const message = document.getElementById("message");
     const fillButton = document.getElementById("fillButton");
+    const platformBadge = document.getElementById("platformBadge");
     const resultsBox = document.getElementById("resultsBox");
     const resultsBadges = document.getElementById("resultsBadges");
     const resultsList = document.getElementById("resultsList");
@@ -143,6 +66,21 @@
       message.className = tone;
     }
 
+    function updatePlatformUI(platformInfo) {
+      if (!platformBadge) return;
+      platformBadge.textContent = platformInfo.label;
+      if (platformInfo.platform === "google_forms") {
+        platformBadge.className = "platform-badge platform-google";
+        fillButton.textContent = "⚡ Autofill Google Form";
+      } else if (platformInfo.platform === "microsoft_forms") {
+        platformBadge.className = "platform-badge platform-microsoft";
+        fillButton.textContent = "⚡ Autofill Microsoft Form";
+      } else {
+        platformBadge.className = "platform-badge platform-unsupported";
+        fillButton.textContent = "⚡ Autofill this Form";
+      }
+    }
+
     function clearResults() {
       if (!resultsBox) return;
       resultsBox.hidden = true;
@@ -175,8 +113,8 @@
       if (summary.filled > 0) addBadge(`${summary.filled} filled`, "badge-filled");
       if (summary.skippedAlreadyFilled > 0) addBadge(`${summary.skippedAlreadyFilled} already filled`, "badge-skipped");
       if (summary.ambiguous > 0) addBadge(`${summary.ambiguous} ambiguous`, "badge-warn");
-      if (summary.failed > 0) addBadge(`${summary.failed} option mismatch`, "badge-warn");
-      if (summary.missingProfileValue > 0) addBadge(`${summary.missingProfileValue} blank in profile`, "badge-muted");
+      if (summary.missingProfileValue > 0) addBadge(`${summary.missingProfileValue} missing profile value`, "badge-muted");
+      if (summary.failed > 0) addBadge(`${summary.failed} failed`, "badge-warn");
       if (summary.unmatched > 0) addBadge(`${summary.unmatched} unmatched`, "badge-muted");
 
       const notes = [];
@@ -186,7 +124,7 @@
         }
       }
       for (const item of details?.failed || []) {
-        notes.push(`Check "${item.question}" (${item.reason || "option not matched"})`);
+        notes.push(`Check "${item.question}" (${item.reason || "could not fill"})`);
       }
       for (const q of details?.ambiguous || []) {
         notes.push(`Skipped ambiguous: "${q}"`);
@@ -245,11 +183,31 @@
       }
     }
 
+    async function detectActiveTabPlatform() {
+      try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const tab = tabs?.[0];
+        const info = detectPlatform(tab?.url);
+        updatePlatformUI(info);
+        if (!info.ok && info.reason === "editor") {
+          setMessage(info.message);
+        }
+        return { tab, info };
+      } catch (_) {
+        const fallback = detectPlatform("");
+        updatePlatformUI(fallback);
+        return { tab: null, info: fallback };
+      }
+    }
+
     form.addEventListener("input", () => {
       clearInvalidMarks();
       const current = readForm();
       if (profilesEqual(current, lastSavedProfile)) {
-        setSaveStatus(hasAnyProfileValue(lastSavedProfile) ? "Saved locally ✓" : "Not saved", hasAnyProfileValue(lastSavedProfile) ? "saved" : "");
+        setSaveStatus(
+          hasAnyProfileValue(lastSavedProfile) ? "Saved locally ✓" : "Not saved",
+          hasAnyProfileValue(lastSavedProfile) ? "saved" : ""
+        );
       } else {
         setSaveStatus("Unsaved changes", "unsaved");
       }
@@ -276,12 +234,10 @@
       setMessage("Checking the current tab…");
 
       try {
-        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-        const tab = tabs?.[0];
-        const urlCheck = checkGoogleFormUrl(tab?.url);
+        const { tab, info } = await detectActiveTabPlatform();
 
-        if (!tab?.id || !urlCheck.ok) {
-          setMessage(urlCheck.message, "error");
+        if (!tab?.id || !info.ok) {
+          setMessage(info.message, "error");
           return;
         }
 
@@ -309,7 +265,7 @@
           return;
         }
 
-        setMessage("Scanning form questions…");
+        setMessage(`Scanning ${info.label} questions…`);
         const response = await chrome.tabs.sendMessage(tab.id, {
           type: "SMARTFORM_AUTOFILL",
           profile
@@ -322,7 +278,7 @@
         );
         renderResults(response);
       } catch (error) {
-        setMessage("Could not connect to the form. Refresh the Google Form and try again.", "error");
+        setMessage("Could not connect to the form. Refresh the page and try again.", "error");
       } finally {
         fillButton.disabled = false;
       }
@@ -332,6 +288,8 @@
       setSaveStatus("Could not load profile", "error");
       setMessage("Could not read saved profile from local Chrome storage.", "error");
     });
+
+    detectActiveTabPlatform();
   }
 
   if (typeof document !== "undefined" && document.getElementById("profileForm")) {
@@ -346,7 +304,7 @@
       hasAnyProfileValue,
       profilesEqual,
       validateProfile,
-      checkGoogleFormUrl,
+      detectPlatform,
       initPopup
     };
   }
